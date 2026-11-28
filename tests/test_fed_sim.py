@@ -671,3 +671,36 @@ class TestLabelSkewUtilities:
         set_seed(123)
         assert torch.randn(3).tolist() == a
         assert np.random.rand(3).tolist() == b
+
+
+def test_cli_exports_per_round_metrics_csv(tmp_path):
+    from main import main as cli_main
+
+    csv_path = tmp_path / "metrics.csv"
+    assert (
+        cli_main(
+            [
+                "--num-clients", "3", "--num-rounds", "2", "--local-epochs", "1",
+                "--metrics-csv", str(csv_path),
+            ]
+        )
+        == 0
+    )
+    rows = csv_path.read_text().strip().splitlines()
+    assert rows[0].startswith("round_idx,test_accuracy,test_loss")
+    assert len(rows) == 3
+
+
+def test_cli_metrics_csv_write_failure_is_clean(tmp_path, capsys):
+    from main import main as cli_main
+
+    blocked = tmp_path / "a-directory"
+    blocked.mkdir()
+    code = cli_main(
+        [
+            "--num-clients", "3", "--num-rounds", "2", "--local-epochs", "1",
+            "--metrics-csv", str(blocked),
+        ]
+    )
+    assert code == 2
+    assert "cannot write metrics CSV" in capsys.readouterr().err

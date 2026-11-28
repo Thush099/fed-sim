@@ -1,8 +1,10 @@
 """CLI entry point for the DP-FedAvg simulator."""
 
 import argparse
+import csv
 import logging
 import math
+import sys
 from typing import Optional, Sequence
 
 from config import SimulationConfig
@@ -59,6 +61,12 @@ def build_parser() -> argparse.ArgumentParser:
             "threshold in [0, 1], so the simulation can gate a CI job."
         ),
     )
+    parser.add_argument(
+        "--metrics-csv",
+        type=str,
+        default=None,
+        help="Write one row per round of scalar training metrics to this CSV path",
+    )
     return parser
 
 
@@ -78,6 +86,40 @@ def exit_code_for(result: "SimulationResult", min_accuracy: Optional[float]) -> 
             f"got {min_accuracy!r}"
         )
     return 1 if result.final_accuracy < min_accuracy else 0
+
+
+METRICS_CSV_FIELDS = (
+    "round_idx",
+    "test_accuracy",
+    "test_loss",
+    "mean_client_drift",
+    "max_client_drift",
+    "mean_client_dispersion",
+    "clipped_clients",
+    "sensitivity",
+    "cumulative_epsilon",
+)
+
+
+def write_metrics_csv(result: "SimulationResult", path: str) -> None:
+    """Write one row per round of scalar training metrics to ``path``."""
+    with open(path, "w", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(METRICS_CSV_FIELDS)
+        for m in result.round_history:
+            writer.writerow(
+                [
+                    m.round_idx,
+                    m.test_accuracy,
+                    m.test_loss,
+                    m.mean_client_drift,
+                    m.max_client_drift,
+                    m.mean_client_dispersion,
+                    m.clipped_clients,
+                    m.sensitivity,
+                    m.privacy.cumulative_epsilon_composed,
+                ]
+            )
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -112,6 +154,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error(str(exc))
     pipeline = FederatedLearningPipeline(config)
     result = pipeline.run(verbose=True)
+
+    if args.metrics_csv is not None:
+        try:
+            write_metrics_csv(result, args.metrics_csv)
+        except OSError as exc:
+            print(
+                f"error: cannot write metrics CSV '{args.metrics_csv}': {exc}",
+                file=sys.stderr,
+            )
+            return 2
+        print(f"Per-round metrics written to {args.metrics_csv}")
 
     last = result.round_history[-1]
     print(

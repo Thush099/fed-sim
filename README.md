@@ -94,6 +94,7 @@ Invalid arguments (non-finite values such as `--epsilon nan`, or an out-of-range
 | `--delta` | `1e-5` | Privacy failure probability delta (Gaussian mechanism) |
 | `--clip-norm` | `1.0` | Per-client L2 update clipping threshold |
 | `--seed` | `42` | Random seed |
+| `--metrics-csv` | — | Write one row per round of scalar metrics to a CSV path |
 
 All numeric flags must be finite: `nan`/`inf` values are rejected at startup instead
 of producing a run full of `nan` losses. The server also rejects client updates with
@@ -106,6 +107,13 @@ threshold is rejected rather than silently disabling the gate:
 
 ```bash
 python main.py --num-clients 4 --num-rounds 6 --epsilon 50.0 --min-accuracy 0.6
+```
+
+Export the per-round training metrics to re-plot or compare runs without
+re-simulating:
+
+```bash
+python main.py --num-clients 5 --num-rounds 10 --metrics-csv run_metrics.csv
 ```
 
 ### Observed CLI Output
