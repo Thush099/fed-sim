@@ -77,6 +77,9 @@ Run a utility-oriented demo configuration (e.g., 4 clients, 6 rounds, Laplace DP
 python main.py --num-clients 4 --num-rounds 6 --epsilon 50.0
 ```
 
+Invalid arguments (non-finite values such as `--epsilon nan`, or an out-of-range
+`--min-accuracy`) exit with code `2` and a clean message before any simulation runs.
+
 ### Simulation flags
 
 | Flag | Default | Meaning |

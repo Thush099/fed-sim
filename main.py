@@ -87,19 +87,29 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         format="%(asctime)s | %(levelname)s | %(message)s",
         datefmt="%H:%M:%S",
     )
-    args = build_parser().parse_args(argv)
-    config = SimulationConfig(
-        num_clients=args.num_clients,
-        num_rounds=args.num_rounds,
-        local_epochs=args.local_epochs,
-        learning_rate=args.lr,
-        alpha=args.alpha,
-        dp_mechanism=args.dp_mechanism,
-        epsilon=args.epsilon,
-        delta=args.delta,
-        clip_norm=args.clip_norm,
-        seed=args.seed,
-    )
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.min_accuracy is not None and (
+        not math.isfinite(args.min_accuracy) or not 0.0 <= args.min_accuracy <= 1.0
+    ):
+        parser.error(
+            f"--min-accuracy must be a finite value in [0, 1]; got {args.min_accuracy!r}"
+        )
+    try:
+        config = SimulationConfig(
+            num_clients=args.num_clients,
+            num_rounds=args.num_rounds,
+            local_epochs=args.local_epochs,
+            learning_rate=args.lr,
+            alpha=args.alpha,
+            dp_mechanism=args.dp_mechanism,
+            epsilon=args.epsilon,
+            delta=args.delta,
+            clip_norm=args.clip_norm,
+            seed=args.seed,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     pipeline = FederatedLearningPipeline(config)
     result = pipeline.run(verbose=True)
 

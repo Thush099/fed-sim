@@ -615,9 +615,21 @@ class TestConfigNonFiniteRejection:
         with pytest.raises(ValueError, match=f"{field} must be finite"):
             SimulationConfig(**{field: bad})  # type: ignore[arg-type]
 
-    def test_non_finite_epsilon_does_not_run_a_nan_simulation(self) -> None:
-        with pytest.raises(ValueError, match="epsilon must be finite"):
+    def test_non_finite_epsilon_does_not_run_a_nan_simulation(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as excinfo:
             cli_main(["--num-clients", "2", "--num-rounds", "2", "--epsilon", "nan"])
+        assert excinfo.value.code == 2
+        assert "epsilon must be finite" in capsys.readouterr().err
+
+    def test_invalid_min_accuracy_reports_clean_error_before_running(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as excinfo:
+            cli_main(["--num-clients", "2", "--num-rounds", "2", "--min-accuracy", "2.0"])
+        assert excinfo.value.code == 2
+        assert "min-accuracy" in capsys.readouterr().err
 
 
 class TestLabelSkewUtilities:
