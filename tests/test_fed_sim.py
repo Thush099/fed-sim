@@ -624,6 +624,10 @@ def test_load_baseline_rejects_bad_payloads(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="JSON object"):
         load_baseline(str(p))
 
+    p.write_text(json.dumps({}), encoding="utf-8")
+    with pytest.raises(ValueError, match="at least one of final_accuracy, final_loss"):
+        load_baseline(str(p))
+
     p.write_text(json.dumps({"accuracy": 0.8}), encoding="utf-8")
     with pytest.raises(ValueError, match="unknown baseline key"):
         load_baseline(str(p))

@@ -130,8 +130,9 @@ python main.py --num-clients 4 --num-rounds 6 --epsilon 50.0 \
 ```
 
 Only the keys present are checked, so a `final_accuracy`-only baseline ignores loss.
-Unknown keys and non-numeric values are rejected by name, and a missing or invalid baseline
-file exits `2` with a clean error — a typo cannot silently disable the gate.
+Unknown keys, non-numeric values, and an empty baseline are rejected by name, and a
+missing or invalid baseline file exits `2` with a clean error — a typo cannot silently
+disable the gate.
 
 Export the per-round training metrics to re-plot or compare runs without
 re-simulating:

@@ -114,10 +114,11 @@ BASELINE_KEYS = ("final_accuracy", "final_loss")
 def load_baseline(path: str) -> Dict[str, float]:
     """Load saved terminal metrics from a JSON baseline file.
 
-    The file must be a JSON object with optional ``final_accuracy`` in [0, 1] and
-    ``final_loss`` >= 0 (finite reals). Unknown keys are rejected so a typo cannot
-    silently weaken the gate. Raises ``ValueError`` (bad content) or ``OSError``
-    (unreadable file) with a clear message.
+    The file must be a JSON object with at least one of ``final_accuracy`` in
+    [0, 1] and ``final_loss`` >= 0 (finite reals). Unknown keys are rejected so a
+    typo cannot silently weaken the gate, and an empty object is rejected so a
+    gate can never check nothing. Raises ``ValueError`` (bad content) or
+    ``OSError`` (unreadable file) with a clear message.
     """
     with open(path, encoding="utf-8") as fh:
         try:
@@ -129,6 +130,10 @@ def load_baseline(path: str) -> Dict[str, float]:
     unknown = set(data) - set(BASELINE_KEYS)
     if unknown:
         raise ValueError(f"unknown baseline key(s): {', '.join(sorted(unknown))}")
+    if not data:
+        raise ValueError(
+            "baseline must contain at least one of final_accuracy, final_loss"
+        )
     bounds = {"final_accuracy": (0.0, 1.0), "final_loss": (0.0, None)}
     for key, (lo, hi) in bounds.items():
         if key not in data:
