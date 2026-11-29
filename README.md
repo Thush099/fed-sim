@@ -95,6 +95,8 @@ Invalid arguments (non-finite values such as `--epsilon nan`, or an out-of-range
 | `--clip-norm` | `1.0` | Per-client L2 update clipping threshold |
 | `--seed` | `42` | Random seed |
 | `--metrics-csv` | — | Write one row per round of scalar metrics to a CSV path |
+| `--baseline` | — | JSON file of saved terminal metrics (`final_accuracy`, `final_loss`) to gate against |
+| `--baseline-tolerance` | `0.0` | Allowed drift past a `--baseline` value before it counts as a regression |
 
 All numeric flags must be finite: `nan`/`inf` values are rejected at startup instead
 of producing a run full of `nan` losses. The server also rejects client updates with
@@ -108,6 +110,28 @@ threshold is rejected rather than silently disabling the gate:
 ```bash
 python main.py --num-clients 4 --num-rounds 6 --epsilon 50.0 --min-accuracy 0.6
 ```
+
+### Gating a CI job on regressions with `--baseline`
+
+Where `--min-accuracy` gates an absolute floor, `--baseline` gates against a saved run so
+a change that makes the model *worse* than the last known-good run fails CI. Point it at a
+JSON file of terminal metrics (`final_accuracy` and/or `final_loss`) and the run exits `1`
+when the final accuracy drops below the baseline or the final loss rises above it.
+`--baseline-tolerance` (default `0.0`) forgives small drift:
+
+```bash
+cat > baseline.json <<'JSON'
+{ "final_accuracy": 0.75, "final_loss": 0.76 }
+JSON
+
+# Later runs fail CI if accuracy drops below 0.75 or loss rises above 0.76 (± 0.01).
+python main.py --num-clients 4 --num-rounds 6 --epsilon 50.0 \
+  --baseline baseline.json --baseline-tolerance 0.01
+```
+
+Only the keys present are checked, so a `final_accuracy`-only baseline ignores loss.
+Unknown keys and non-numeric values are rejected by name, and a missing or invalid baseline
+file exits `2` with a clean error — a typo cannot silently disable the gate.
 
 Export the per-round training metrics to re-plot or compare runs without
 re-simulating:

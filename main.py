@@ -2,10 +2,11 @@
 
 import argparse
 import csv
+import json
 import logging
 import math
 import sys
-from typing import Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 from config import SimulationConfig
 from src.pipeline import FederatedLearningPipeline, SimulationResult
@@ -67,6 +68,25 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Write one row per round of scalar training metrics to this CSV path",
     )
+    parser.add_argument(
+        "--baseline",
+        type=str,
+        default=None,
+        help=(
+            "Path to a JSON file of saved terminal metrics (final_accuracy and/or "
+            "final_loss) to gate against. Exit non-zero when the run regresses past "
+            "these values (see --baseline-tolerance), so a CI job catches quality drops."
+        ),
+    )
+    parser.add_argument(
+        "--baseline-tolerance",
+        type=float,
+        default=0.0,
+        help=(
+            "Allowed drift past a --baseline value before it counts as a regression: "
+            "final_accuracy may drop this far, final_loss may rise this far. Default 0.0."
+        ),
+    )
     return parser
 
 
@@ -86,6 +106,65 @@ def exit_code_for(result: "SimulationResult", min_accuracy: Optional[float]) -> 
             f"got {min_accuracy!r}"
         )
     return 1 if result.final_accuracy < min_accuracy else 0
+
+
+BASELINE_KEYS = ("final_accuracy", "final_loss")
+
+
+def load_baseline(path: str) -> Dict[str, float]:
+    """Load saved terminal metrics from a JSON baseline file.
+
+    The file must be a JSON object with optional ``final_accuracy`` in [0, 1] and
+    ``final_loss`` >= 0 (finite reals). Unknown keys are rejected so a typo cannot
+    silently weaken the gate. Raises ``ValueError`` (bad content) or ``OSError``
+    (unreadable file) with a clear message.
+    """
+    with open(path, encoding="utf-8") as fh:
+        try:
+            data = json.load(fh)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"baseline is not valid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError("baseline must be a JSON object")
+    unknown = set(data) - set(BASELINE_KEYS)
+    if unknown:
+        raise ValueError(f"unknown baseline key(s): {', '.join(sorted(unknown))}")
+    bounds = {"final_accuracy": (0.0, 1.0), "final_loss": (0.0, None)}
+    for key, (lo, hi) in bounds.items():
+        if key not in data:
+            continue
+        value = data[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"{key} must be a finite number; got {value!r}")
+        if value < lo or (hi is not None and value > hi):
+            span = f"[{lo}, {hi}]" if hi is not None else f">= {lo}"
+            raise ValueError(f"{key} must be {span}; got {value!r}")
+    return data
+
+
+def baseline_regressions(
+    result: "SimulationResult", baseline: Dict[str, float], tolerance: float
+) -> List[str]:
+    """Return one human-readable string per metric that regressed past baseline.
+
+    A regression is a final accuracy below ``baseline['final_accuracy'] - tolerance``
+    or a final loss above ``baseline['final_loss'] + tolerance``. Only keys present
+    in the baseline are checked. ``tolerance`` must be finite and non-negative.
+    """
+    if not math.isfinite(tolerance) or tolerance < 0.0:
+        raise ValueError(f"tolerance must be finite and non-negative; got {tolerance!r}")
+    regressions: List[str] = []
+    if "final_accuracy" in baseline and result.final_accuracy < baseline["final_accuracy"] - tolerance:
+        regressions.append(
+            f"final_accuracy {result.final_accuracy:.4f} regressed below "
+            f"baseline {baseline['final_accuracy']:.4f}"
+        )
+    if "final_loss" in baseline and result.final_loss > baseline["final_loss"] + tolerance:
+        regressions.append(
+            f"final_loss {result.final_loss:.4f} rose above "
+            f"baseline {baseline['final_loss']:.4f}"
+        )
+    return regressions
 
 
 METRICS_CSV_FIELDS = (
@@ -137,6 +216,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error(
             f"--min-accuracy must be a finite value in [0, 1]; got {args.min_accuracy!r}"
         )
+    if not math.isfinite(args.baseline_tolerance) or args.baseline_tolerance < 0.0:
+        parser.error(
+            f"--baseline-tolerance must be a finite non-negative value; "
+            f"got {args.baseline_tolerance!r}"
+        )
+    baseline = None
+    if args.baseline is not None:
+        try:
+            baseline = load_baseline(args.baseline)
+        except (OSError, ValueError) as exc:
+            parser.error(f"invalid --baseline '{args.baseline}': {exc}")
     try:
         config = SimulationConfig(
             num_clients=args.num_clients,
@@ -173,6 +263,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         f"(loss={result.final_loss:.4f}, mean_drift={last.mean_client_drift:.4f}, "
         f"cum_eps={last.privacy.cumulative_epsilon_composed:.2f})"
     )
+    regressions = (
+        baseline_regressions(result, baseline, args.baseline_tolerance)
+        if baseline is not None
+        else []
+    )
+    for regression in regressions:
+        print(f"REGRESSION: {regression}", file=sys.stderr)
+    if regressions:
+        return 1
     return exit_code_for(result, args.min_accuracy)
 
 

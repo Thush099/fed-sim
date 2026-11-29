@@ -1,5 +1,6 @@
 """Comprehensive test suite for fed-sim."""
 
+import json
 import math
 import subprocess
 import sys
@@ -567,8 +568,9 @@ def test_cli_smoke_run() -> None:
 
 
 class _FakeResult:
-    def __init__(self, final_accuracy: float) -> None:
+    def __init__(self, final_accuracy: float, final_loss: float = 0.0) -> None:
         self.final_accuracy = final_accuracy
+        self.final_loss = final_loss
 
 
 def test_exit_code_no_threshold_always_succeeds() -> None:
@@ -601,6 +603,126 @@ def test_cli_min_accuracy_gates_the_run() -> None:
     argv = ["--num-clients", "3", "--num-rounds", "3", "--local-epochs", "2", "--seed", "42"]
     assert cli_main(argv + ["--min-accuracy", "0.0"]) == 0
     assert cli_main(argv + ["--min-accuracy", "1.0"]) == 1
+
+
+def test_load_baseline_accepts_partial_and_full(tmp_path: Path) -> None:
+    from main import load_baseline
+
+    p = tmp_path / "b.json"
+    p.write_text(json.dumps({"final_accuracy": 0.8, "final_loss": 0.4}), encoding="utf-8")
+    assert load_baseline(str(p)) == {"final_accuracy": 0.8, "final_loss": 0.4}
+
+    p.write_text(json.dumps({"final_accuracy": 0.8}), encoding="utf-8")
+    assert load_baseline(str(p)) == {"final_accuracy": 0.8}
+
+
+def test_load_baseline_rejects_bad_payloads(tmp_path: Path) -> None:
+    from main import load_baseline
+
+    p = tmp_path / "b.json"
+    p.write_text(json.dumps([1, 2]), encoding="utf-8")
+    with pytest.raises(ValueError, match="JSON object"):
+        load_baseline(str(p))
+
+    p.write_text(json.dumps({"accuracy": 0.8}), encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown baseline key"):
+        load_baseline(str(p))
+
+    p.write_text(json.dumps({"final_accuracy": "0.8"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="final_accuracy must be a finite number"):
+        load_baseline(str(p))
+
+    p.write_text(json.dumps({"final_accuracy": 1.5}), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"final_accuracy must be \[0\.0, 1\.0\]"):
+        load_baseline(str(p))
+
+    p.write_text(json.dumps({"final_loss": -1.0}), encoding="utf-8")
+    with pytest.raises(ValueError, match="final_loss must be >= 0.0"):
+        load_baseline(str(p))
+
+    with pytest.raises(FileNotFoundError):
+        load_baseline(str(tmp_path / "missing.json"))
+
+
+def test_baseline_regressions_detects_accuracy_drop_and_loss_rise() -> None:
+    from main import baseline_regressions
+
+    # Accuracy regressed (0.5 < 0.8 - 0.1); loss within tolerance (0.3 <= 0.4 + 0.1).
+    regs = baseline_regressions(_FakeResult(0.5, 0.3), {"final_accuracy": 0.8, "final_loss": 0.4}, 0.1)
+    assert len(regs) == 1 and "final_accuracy" in regs[0]
+
+    # Loss regressed (0.6 > 0.4 + 0.1); accuracy within tolerance (0.85 >= 0.8 - 0.1).
+    regs = baseline_regressions(_FakeResult(0.85, 0.6), {"final_accuracy": 0.8, "final_loss": 0.4}, 0.1)
+    assert len(regs) == 1 and "final_loss" in regs[0]
+
+    # Both regressed -> two lines.
+    regs = baseline_regressions(_FakeResult(0.5, 0.6), {"final_accuracy": 0.8, "final_loss": 0.4}, 0.1)
+    assert len(regs) == 2
+
+    # Within tolerance on both.
+    assert baseline_regressions(_FakeResult(0.75, 0.45), {"final_accuracy": 0.8, "final_loss": 0.4}, 0.1) == []
+
+
+def test_baseline_regressions_only_checks_present_keys() -> None:
+    from main import baseline_regressions
+
+    # An accuracy-only baseline ignores loss entirely.
+    assert baseline_regressions(_FakeResult(0.9, 99.0), {"final_accuracy": 0.8}, 0.0) == []
+
+
+def test_baseline_regressions_rejects_bad_tolerance() -> None:
+    from main import baseline_regressions
+
+    for bad in (float("nan"), float("inf"), -0.1):
+        with pytest.raises(ValueError, match="tolerance must be finite"):
+            baseline_regressions(_FakeResult(1.0), {"final_accuracy": 0.5}, bad)
+
+
+def test_cli_baseline_gates_the_run(tmp_path: Path) -> None:
+    import csv
+
+    argv = ["--num-clients", "3", "--num-rounds", "2", "--local-epochs", "1", "--seed", "42"]
+
+    # Capture this configuration's real terminal loss.
+    csv_path = tmp_path / "metrics.csv"
+    assert cli_main(argv + ["--metrics-csv", str(csv_path)]) == 0
+    with csv_path.open(encoding="utf-8") as fh:
+        last = list(csv.DictReader(fh))[-1]
+    loss = float(last["test_loss"])
+
+    # A baseline at the accuracy floor cannot regress (accuracy is never < 0).
+    floor = tmp_path / "floor.json"
+    floor.write_text(json.dumps({"final_accuracy": 0.0}), encoding="utf-8")
+    assert cli_main(argv + ["--baseline", str(floor)]) == 0
+
+    # A loss baseline 0.5 below the achieved loss always regresses.
+    tight_loss = tmp_path / "tight_loss.json"
+    tight_loss.write_text(json.dumps({"final_loss": max(loss - 0.5, 0.0)}), encoding="utf-8")
+    assert cli_main(argv + ["--baseline", str(tight_loss)]) == 1
+
+    # A 0.5 tolerance forgives exactly that gap.
+    assert cli_main(argv + ["--baseline", str(tight_loss), "--baseline-tolerance", "0.5"]) == 0
+
+
+def test_cli_baseline_clean_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    argv = ["--num-clients", "2", "--num-rounds", "2"]
+
+    with pytest.raises(SystemExit) as excinfo:
+        cli_main(argv + ["--baseline", str(tmp_path / "missing.json")])
+    assert excinfo.value.code == 2
+    assert "invalid --baseline" in capsys.readouterr().err
+
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"typo": 1.0}), encoding="utf-8")
+    with pytest.raises(SystemExit) as excinfo:
+        cli_main(argv + ["--baseline", str(bad)])
+    assert excinfo.value.code == 2
+    assert "unknown baseline key" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as excinfo:
+        cli_main(argv + ["--baseline-tolerance", "-0.1"])
+    assert excinfo.value.code == 2
+    assert "baseline-tolerance" in capsys.readouterr().err
 
 
 class TestConfigNonFiniteRejection:
