@@ -417,7 +417,7 @@ def test_privacy_accountant_rejects_zero_epsilon_for_real_mechanisms() -> None:
     "value", [float("nan"), float("inf"), float("-inf"), -0.1, 1.0, True, "0.1"]
 )
 def test_privacy_accountant_rejects_invalid_delta_per_round(value: object) -> None:
-    with pytest.raises(ValueError, match="delta_per_round must be finite and in \[0, 1\)"):
+    with pytest.raises(ValueError, match=r"delta_per_round must be finite and in \[0, 1\)"):
         PrivacyAccountant(
             mechanism="gaussian", epsilon_per_round=1.0, delta_per_round=value
         )
@@ -427,7 +427,7 @@ def test_privacy_accountant_rejects_invalid_delta_per_round(value: object) -> No
     "value", [float("nan"), float("inf"), float("-inf"), 0.0, -0.1, 1.5, True, "0.1"]
 )
 def test_privacy_accountant_rejects_invalid_slack_delta(value: object) -> None:
-    with pytest.raises(ValueError, match="slack_delta must be finite and in \(0, 1\]"):
+    with pytest.raises(ValueError, match=r"slack_delta must be finite and in \(0, 1\]"):
         PrivacyAccountant(
             mechanism="gaussian", epsilon_per_round=1.0, slack_delta=value
         )
