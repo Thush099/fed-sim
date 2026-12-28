@@ -164,3 +164,12 @@ pytest -v
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+## Reproducibility, Seed Control & Ablation Analysis
+
+- **Deterministic seeds:** Every run accepts `--seed <int>` (default `42`), which seeds Python's `random`, NumPy, and PyTorch CPU generators before Dirichlet partitioning, model initialization, local SGD batching, and differential-privacy noise sampling.
+- **Reproducible artifacts:** Pass `--save-json outputs/run.json` to emit the full config, privacy-accountant summary, and per-round metrics as a self-contained JSON artifact alongside optional `--metrics-csv`.
+- **Ablations covered by the test suite:**
+  - *IID vs. non-IID skew:* High Dirichlet `alpha` vs. low `alpha` measures client weight drift and convergence degradation.
+  - *DP privacy–utility trade-off:* Comparing smaller vs. larger `epsilon` under both Laplace and Gaussian mechanisms with L2 update clipping and replacement-sensitivity accounting.
+  - *Failure modes:* Explicit regression tests guard against non-finite sample counts, duplicate client IDs, malformed deltas, invalid DP hyperparameters, and corrupted baseline files.

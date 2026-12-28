@@ -107,10 +107,7 @@ def exit_code_for(result: "SimulationResult", min_accuracy: float | None) -> int
     if min_accuracy is None:
         return 0
     if not math.isfinite(min_accuracy) or not 0.0 <= min_accuracy <= 1.0:
-        raise ValueError(
-            "min_accuracy must be a finite value in [0, 1]; "
-            f"got {min_accuracy!r}"
-        )
+        raise ValueError(f"min_accuracy must be a finite value in [0, 1]; got {min_accuracy!r}")
     return 1 if result.final_accuracy < min_accuracy else 0
 
 
@@ -137,15 +134,17 @@ def load_baseline(path: str) -> dict[str, float]:
     if unknown:
         raise ValueError(f"unknown baseline key(s): {', '.join(sorted(unknown))}")
     if not data:
-        raise ValueError(
-            "baseline must contain at least one of final_accuracy, final_loss"
-        )
+        raise ValueError("baseline must contain at least one of final_accuracy, final_loss")
     bounds = {"final_accuracy": (0.0, 1.0), "final_loss": (0.0, None)}
     for key, (lo, hi) in bounds.items():
         if key not in data:
             continue
         value = data[key]
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+        ):
             raise ValueError(f"{key} must be a finite number; got {value!r}")
         if value < lo or (hi is not None and value > hi):
             span = f"[{lo}, {hi}]" if hi is not None else f">= {lo}"
@@ -165,15 +164,17 @@ def baseline_regressions(
     if not math.isfinite(tolerance) or tolerance < 0.0:
         raise ValueError(f"tolerance must be finite and non-negative; got {tolerance!r}")
     regressions: list[str] = []
-    if "final_accuracy" in baseline and result.final_accuracy < baseline["final_accuracy"] - tolerance:
+    if (
+        "final_accuracy" in baseline
+        and result.final_accuracy < baseline["final_accuracy"] - tolerance
+    ):
         regressions.append(
             f"final_accuracy {result.final_accuracy:.4f} regressed below "
             f"baseline {baseline['final_accuracy']:.4f}"
         )
     if "final_loss" in baseline and result.final_loss > baseline["final_loss"] + tolerance:
         regressions.append(
-            f"final_loss {result.final_loss:.4f} rose above "
-            f"baseline {baseline['final_loss']:.4f}"
+            f"final_loss {result.final_loss:.4f} rose above baseline {baseline['final_loss']:.4f}"
         )
     return regressions
 
@@ -262,9 +263,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.min_accuracy is not None and (
         not math.isfinite(args.min_accuracy) or not 0.0 <= args.min_accuracy <= 1.0
     ):
-        parser.error(
-            f"--min-accuracy must be a finite value in [0, 1]; got {args.min_accuracy!r}"
-        )
+        parser.error(f"--min-accuracy must be a finite value in [0, 1]; got {args.min_accuracy!r}")
     if not math.isfinite(args.baseline_tolerance) or args.baseline_tolerance < 0.0:
         parser.error(
             f"--baseline-tolerance must be a finite non-negative value; "

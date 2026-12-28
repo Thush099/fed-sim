@@ -237,9 +237,7 @@ class FederatedServer:
                     raise ValueError("delta tensors must contain only finite values")
 
         self.round_idx += 1
-        prev_global_state = {
-            k: v.detach().clone() for k, v in global_state.items()
-        }
+        prev_global_state = {k: v.detach().clone() for k, v in global_state.items()}
 
         total_samples = sum(update.num_samples for update in client_updates)
         if total_samples <= 0:

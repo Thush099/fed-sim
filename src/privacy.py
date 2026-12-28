@@ -184,8 +184,7 @@ class PrivacyAccountant:
     def __post_init__(self) -> None:
         if self.mechanism not in ("laplace", "gaussian", "none"):
             raise ValueError(
-                "mechanism must be one of ('laplace', 'gaussian', 'none'), "
-                f"got {self.mechanism!r}"
+                f"mechanism must be one of ('laplace', 'gaussian', 'none'), got {self.mechanism!r}"
             )
         _require_finite_real(
             "epsilon_per_round",
@@ -207,9 +206,7 @@ class PrivacyAccountant:
             or not math.isfinite(self.slack_delta)
             or not 0.0 < self.slack_delta <= 1.0
         ):
-            raise ValueError(
-                f"slack_delta must be finite and in (0, 1], got {self.slack_delta!r}"
-            )
+            raise ValueError(f"slack_delta must be finite and in (0, 1], got {self.slack_delta!r}")
 
     @property
     def rounds_completed(self) -> int:

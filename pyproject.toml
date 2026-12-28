@@ -4,17 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fed-sim"
-version = "0.2.0"
+version = "0.2.1"
 description = "PyTorch FedAvg simulator with Dirichlet non-IID splits, L2 clipping, Laplace/Gaussian DP, and drift tracking."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = [
-    "torch>=2.2",
-    "numpy>=1.26",
-    "scikit-learn>=1.4",
-]
+dependencies = ["torch>=2.2.0,<3.0.0", "numpy>=1.26.0,<3.0.0", "scikit-learn>=1.4.0,<2.0.0"]
 
 [project.optional-dependencies]
 dev = [
@@ -22,6 +18,7 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.8.0",
     "mypy>=1.13.0",
+    "bandit>=1.7.10",
 ]
 
 [tool.setuptools]
@@ -51,5 +48,5 @@ check_untyped_defs = true
 source = ["src"]
 
 [tool.coverage.report]
-fail_under = 80
+fail_under = 90
 show_missing = true
