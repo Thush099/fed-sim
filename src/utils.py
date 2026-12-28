@@ -1,16 +1,16 @@
 """Data generation, Dirichlet non-IID partitioning, and reproducibility helpers."""
 
-from dataclasses import dataclass
 import math
-from numbers import Real
 import random
-from typing import List, Sequence, Tuple
+from collections.abc import Sequence
+from dataclasses import dataclass
+from numbers import Real
 
 import numpy as np
+import torch
 from sklearn.datasets import make_classification
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
-import torch
 
 
 def set_seed(seed: int) -> None:
@@ -24,7 +24,7 @@ def set_seed(seed: int) -> None:
 class FederatedDataset:
     """Container holding client training shards and the global held-out test set."""
 
-    client_splits: List[Tuple[torch.Tensor, torch.Tensor]]
+    client_splits: list[tuple[torch.Tensor, torch.Tensor]]
     X_test: torch.Tensor
     y_test: torch.Tensor
     num_features: int
@@ -39,7 +39,7 @@ def dirichlet_partition(
     alpha: float,
     seed: int = 42,
     min_samples_per_client: int = 10,
-) -> List[np.ndarray]:
+) -> list[np.ndarray]:
     """Partition sample indices across clients using per-class Dirichlet distributions.
 
     Lower ``alpha`` (e.g., ``0.2``) produces strongly skewed non-IID client label
@@ -61,9 +61,9 @@ def dirichlet_partition(
     classes = np.unique(labels)
     effective_min = min(min_samples_per_client, max(1, len(labels) // (num_clients * 4)))
 
-    best_splits: List[List[int]] = [[] for _ in range(num_clients)]
+    best_splits: list[list[int]] = [[] for _ in range(num_clients)]
     for _ in range(50):
-        client_indices: List[List[int]] = [[] for _ in range(num_clients)]
+        client_indices: list[list[int]] = [[] for _ in range(num_clients)]
         for cls in classes:
             cls_idx = np.where(labels == cls)[0]
             rng.shuffle(cls_idx)
@@ -86,7 +86,7 @@ def dirichlet_partition(
         donor_id = max(range(num_clients), key=lambda cid: len(best_splits[cid]))
         best_splits[empty_id].append(best_splits[donor_id].pop())
 
-    result: List[np.ndarray] = []
+    result: list[np.ndarray] = []
     for shard in best_splits:
         arr = np.asarray(shard, dtype=np.int64)
         rng.shuffle(arr)
@@ -95,7 +95,7 @@ def dirichlet_partition(
 
 
 def compute_client_label_counts(
-    client_splits: Sequence[Tuple[torch.Tensor, torch.Tensor]],
+    client_splits: Sequence[tuple[torch.Tensor, torch.Tensor]],
     num_classes: int,
 ) -> np.ndarray:
     """Compute a ``(num_clients, num_classes)`` matrix of per-client class counts."""
@@ -110,7 +110,7 @@ def compute_label_skew(client_label_counts: np.ndarray) -> float:
     """Measure mean Total Variation distance between client and global label distributions."""
     total_counts = client_label_counts.sum(axis=0).astype(np.float64)
     global_dist = total_counts / max(total_counts.sum(), 1.0)
-    tv_distances: List[float] = []
+    tv_distances: list[float] = []
     for row in client_label_counts:
         row_sum = float(row.sum())
         if row_sum == 0.0:

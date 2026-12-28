@@ -1,8 +1,7 @@
 """End-to-end federated learning simulation pipeline."""
 
-from dataclasses import dataclass
 import logging
-from typing import List
+from dataclasses import dataclass
 
 from config import SimulationConfig
 from src.models import (
@@ -23,7 +22,7 @@ class SimulationResult:
 
     config: SimulationConfig
     dataset: FederatedDataset
-    round_history: List[RoundMetrics]
+    round_history: list[RoundMetrics]
 
     @property
     def initial_accuracy(self) -> float:
@@ -112,9 +111,9 @@ class FederatedLearningPipeline:
                 init_loss,
             )
 
-        round_history: List[RoundMetrics] = []
+        round_history: list[RoundMetrics] = []
         for _ in range(self.config.num_rounds):
-            updates: List[ClientUpdate] = [client.train_local() for client in self.clients]
+            updates: list[ClientUpdate] = [client.train_local() for client in self.clients]
             metrics = self.server.aggregate_and_update(updates)
             self.server.broadcast(self.clients)
             round_history.append(metrics)

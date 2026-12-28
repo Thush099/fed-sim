@@ -1,7 +1,7 @@
 """Configuration dataclasses for the federated learning simulator."""
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 from typing import Literal
 
 DPMechanism = Literal["laplace", "gaussian", "none"]

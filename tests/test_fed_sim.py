@@ -12,7 +12,7 @@ import torch
 
 from config import SimulationConfig
 from main import main as cli_main
-from src.models import ClientUpdate, FederatedClient, FederatedServer, TabularClassifier
+from src.models import ClientUpdate, FederatedServer, TabularClassifier
 from src.pipeline import FederatedLearningPipeline
 from src.privacy import (
     PrivacyAccountant,
@@ -588,7 +588,6 @@ def test_exit_code_gates_on_min_accuracy() -> None:
 
 
 def test_exit_code_rejects_invalid_threshold() -> None:
-    import math
 
     import pytest
 
@@ -830,3 +829,24 @@ def test_cli_metrics_csv_write_failure_is_clean(tmp_path, capsys):
     )
     assert code == 2
     assert "cannot write metrics CSV" in capsys.readouterr().err
+
+
+def test_cli_exports_run_artifact_json(tmp_path):
+    import json
+
+    from main import main as cli_main
+
+    out_path = tmp_path / "run.json"
+    code = cli_main(
+        [
+            "--num-clients", "3", "--num-rounds", "2", "--local-epochs", "1",
+            "--seed", "7", "--save-json", str(out_path),
+        ]
+    )
+    assert code == 0
+    payload = json.loads(out_path.read_text(encoding="utf-8"))
+    assert payload["seed"] == 7
+    assert payload["config"]["num_clients"] == 3
+    assert payload["config"]["num_rounds"] == 2
+    assert len(payload["rounds"]) == 2
+    assert "final_accuracy" in payload and "label_skew_tv" in payload

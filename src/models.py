@@ -1,8 +1,8 @@
 """PyTorch models, FederatedClient, and FederatedServer implementations."""
 
-from dataclasses import dataclass
 import math
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
@@ -41,8 +41,8 @@ class ClientUpdate:
 
     client_id: int
     num_samples: int
-    delta: Dict[str, torch.Tensor]
-    local_state: Dict[str, torch.Tensor]
+    delta: dict[str, torch.Tensor]
+    local_state: dict[str, torch.Tensor]
     pre_clip_drift_l2: float
     train_loss: float
     train_accuracy: float
@@ -55,8 +55,8 @@ class RoundMetrics:
     round_idx: int
     test_accuracy: float
     test_loss: float
-    per_client_drift: Dict[int, float]
-    per_client_dispersion: Dict[int, float]
+    per_client_drift: dict[int, float]
+    per_client_dispersion: dict[int, float]
     mean_client_drift: float
     max_client_drift: float
     mean_client_dispersion: float
@@ -163,7 +163,7 @@ class FederatedClient:
         )
 
     @torch.no_grad()
-    def evaluate(self, X: torch.Tensor, y: torch.Tensor) -> Tuple[float, float]:
+    def evaluate(self, X: torch.Tensor, y: torch.Tensor) -> tuple[float, float]:
         """Evaluate the client's current local model on ``(X, y)``."""
         self.model.eval()
         logits = self.model(X)
@@ -246,9 +246,9 @@ class FederatedServer:
             raise ValueError("Total client sample count must be positive")
         weights = [update.num_samples / total_samples for update in client_updates]
 
-        clipped_deltas: List[Dict[str, torch.Tensor]] = []
+        clipped_deltas: list[dict[str, torch.Tensor]] = []
         clipped_count = 0
-        per_client_drift: Dict[int, float] = {}
+        per_client_drift: dict[int, float] = {}
 
         for update in client_updates:
             clipped, _, was_clipped = clip_update_l2(update.delta, clip_norm=self.clip_norm)
@@ -259,22 +259,22 @@ class FederatedServer:
             per_client_drift[update.client_id] = update.pre_clip_drift_l2
 
         # Sample-weighted FedAvg aggregation over clipped deltas.
-        agg_clean: Dict[str, torch.Tensor] = {}
+        agg_clean: dict[str, torch.Tensor] = {}
         for key in prev_global_state:
             acc = torch.zeros_like(prev_global_state[key])
-            for weight, c_delta in zip(weights, clipped_deltas):
+            for weight, c_delta in zip(weights, clipped_deltas, strict=True):
                 acc = acc + weight * c_delta[key]
             agg_clean[key] = acc
 
         # Un-noised FedAvg center for measuring inter-client dispersion ||w_k - w_fedavg||_2.
-        unclipped_mean: Dict[str, torch.Tensor] = {}
+        unclipped_mean: dict[str, torch.Tensor] = {}
         for key in prev_global_state:
             acc = torch.zeros_like(prev_global_state[key])
-            for weight, update in zip(weights, client_updates):
+            for weight, update in zip(weights, client_updates, strict=True):
                 acc = acc + weight * update.delta[key]
             unclipped_mean[key] = acc
 
-        per_client_dispersion: Dict[int, float] = {}
+        per_client_dispersion: dict[int, float] = {}
         for update in client_updates:
             diff = {k: update.delta[k] - unclipped_mean[k] for k in prev_global_state}
             per_client_dispersion[update.client_id] = tensor_dict_l2_norm(diff)
@@ -327,9 +327,9 @@ class FederatedServer:
     @torch.no_grad()
     def evaluate_global(
         self,
-        X_test: Optional[torch.Tensor] = None,
-        y_test: Optional[torch.Tensor] = None,
-    ) -> Tuple[float, float]:
+        X_test: torch.Tensor | None = None,
+        y_test: torch.Tensor | None = None,
+    ) -> tuple[float, float]:
         """Evaluate global model accuracy and cross-entropy loss on held-out test data."""
         X_eval = self.X_test if X_test is None else X_test
         y_eval = self.y_test if y_test is None else y_test

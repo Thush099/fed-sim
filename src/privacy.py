@@ -1,9 +1,9 @@
 """Differential privacy clipping, noise calibration, and privacy accounting."""
 
-from dataclasses import dataclass, field
 import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from numbers import Real
-from typing import Dict, List, Mapping, Optional, Tuple
 
 import torch
 
@@ -32,7 +32,7 @@ def tensor_dict_l2_norm(tensors: Mapping[str, torch.Tensor]) -> float:
 def clip_update_l2(
     delta: Mapping[str, torch.Tensor],
     clip_norm: float,
-) -> Tuple[Dict[str, torch.Tensor], float, bool]:
+) -> tuple[dict[str, torch.Tensor], float, bool]:
     """Clip a parameter update dictionary to have global L2 norm at most ``clip_norm``.
 
     Args:
@@ -88,7 +88,7 @@ def compute_dp_noise_scale(
 def _sample_laplace_like(
     template: torch.Tensor,
     scale: float,
-    generator: Optional[torch.Generator] = None,
+    generator: torch.Generator | None = None,
 ) -> torch.Tensor:
     """Sample i.i.d. Laplace(0, scale) noise via inverse CDF with generator support."""
     if scale == 0.0:
@@ -114,8 +114,8 @@ def add_dp_noise(
     sensitivity: float,
     epsilon: float,
     delta: float = 1e-5,
-    generator: Optional[torch.Generator] = None,
-) -> Tuple[Dict[str, torch.Tensor], float, float]:
+    generator: torch.Generator | None = None,
+) -> tuple[dict[str, torch.Tensor], float, float]:
     """Perturb an aggregated update dictionary with calibrated DP noise.
 
     Returns:
@@ -134,8 +134,8 @@ def add_dp_noise(
             0.0,
         )
 
-    noisy: Dict[str, torch.Tensor] = {}
-    noise_tensors: Dict[str, torch.Tensor] = {}
+    noisy: dict[str, torch.Tensor] = {}
+    noise_tensors: dict[str, torch.Tensor] = {}
     for key, tensor in aggregate_delta.items():
         if mechanism == "laplace":
             noise = _sample_laplace_like(tensor, noise_scale, generator=generator)
@@ -179,7 +179,7 @@ class PrivacyAccountant:
     epsilon_per_round: float
     delta_per_round: float = 1e-5
     slack_delta: float = 1e-5
-    history: List[PrivacyStepRecord] = field(default_factory=list)
+    history: list[PrivacyStepRecord] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.mechanism not in ("laplace", "gaussian", "none"):

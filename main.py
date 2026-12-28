@@ -6,7 +6,7 @@ import json
 import logging
 import math
 import sys
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
 
 from config import SimulationConfig
 from src.pipeline import FederatedLearningPipeline, SimulationResult
@@ -69,6 +69,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Write one row per round of scalar training metrics to this CSV path",
     )
     parser.add_argument(
+        "--save-json",
+        type=str,
+        default=None,
+        help="Write reproducible run metadata and per-round metrics as JSON to this path",
+    )
+    parser.add_argument(
         "--baseline",
         type=str,
         default=None,
@@ -90,7 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def exit_code_for(result: "SimulationResult", min_accuracy: Optional[float]) -> int:
+def exit_code_for(result: "SimulationResult", min_accuracy: float | None) -> int:
     """Map a simulation result to a process exit code under an accuracy gate.
 
     Returns 0 when no threshold is given or the final accuracy meets it, and 1
@@ -111,7 +117,7 @@ def exit_code_for(result: "SimulationResult", min_accuracy: Optional[float]) -> 
 BASELINE_KEYS = ("final_accuracy", "final_loss")
 
 
-def load_baseline(path: str) -> Dict[str, float]:
+def load_baseline(path: str) -> dict[str, float]:
     """Load saved terminal metrics from a JSON baseline file.
 
     The file must be a JSON object with at least one of ``final_accuracy`` in
@@ -148,8 +154,8 @@ def load_baseline(path: str) -> Dict[str, float]:
 
 
 def baseline_regressions(
-    result: "SimulationResult", baseline: Dict[str, float], tolerance: float
-) -> List[str]:
+    result: "SimulationResult", baseline: dict[str, float], tolerance: float
+) -> list[str]:
     """Return one human-readable string per metric that regressed past baseline.
 
     A regression is a final accuracy below ``baseline['final_accuracy'] - tolerance``
@@ -158,7 +164,7 @@ def baseline_regressions(
     """
     if not math.isfinite(tolerance) or tolerance < 0.0:
         raise ValueError(f"tolerance must be finite and non-negative; got {tolerance!r}")
-    regressions: List[str] = []
+    regressions: list[str] = []
     if "final_accuracy" in baseline and result.final_accuracy < baseline["final_accuracy"] - tolerance:
         regressions.append(
             f"final_accuracy {result.final_accuracy:.4f} regressed below "
@@ -206,7 +212,45 @@ def write_metrics_csv(result: "SimulationResult", path: str) -> None:
             )
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def write_metrics_json(result: "SimulationResult", path: str) -> None:
+    """Write deterministic seed metadata, configuration, and per-round metrics to JSON."""
+    payload = {
+        "seed": result.config.seed,
+        "config": {
+            "num_clients": result.config.num_clients,
+            "num_rounds": result.config.num_rounds,
+            "local_epochs": result.config.local_epochs,
+            "learning_rate": result.config.learning_rate,
+            "alpha": result.config.alpha,
+            "dp_mechanism": result.config.dp_mechanism,
+            "epsilon": result.config.epsilon,
+            "delta": result.config.delta,
+            "clip_norm": result.config.clip_norm,
+        },
+        "label_skew_tv": result.dataset.label_skew_tv,
+        "initial_accuracy": result.initial_accuracy,
+        "final_accuracy": result.final_accuracy,
+        "final_loss": result.final_loss,
+        "rounds": [
+            {
+                "round_idx": m.round_idx,
+                "test_accuracy": m.test_accuracy,
+                "test_loss": m.test_loss,
+                "mean_client_drift": m.mean_client_drift,
+                "max_client_drift": m.max_client_drift,
+                "mean_client_dispersion": m.mean_client_dispersion,
+                "clipped_clients": m.clipped_clients,
+                "sensitivity": m.sensitivity,
+                "cumulative_epsilon": m.privacy.cumulative_epsilon_composed,
+            }
+            for m in result.round_history
+        ],
+    }
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh, indent=2, sort_keys=True)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     """Parse CLI arguments, run the FL simulation, and print summary metrics."""
     logging.basicConfig(
         level=logging.INFO,
@@ -260,6 +304,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             )
             return 2
         print(f"Per-round metrics written to {args.metrics_csv}")
+
+    if args.save_json is not None:
+        try:
+            write_metrics_json(result, args.save_json)
+        except OSError as exc:
+            print(
+                f"error: cannot write metrics JSON '{args.save_json}': {exc}",
+                file=sys.stderr,
+            )
+            return 2
+        print(f"Run artifact written to {args.save_json}")
 
     last = result.round_history[-1]
     print(
